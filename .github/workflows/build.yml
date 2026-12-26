@@ -1,3 +1,4 @@
+
 name: Build Hesabdar Mahan APK
 
 on:
@@ -14,51 +15,89 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: دریافت فایل‌ها
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: نصب Java
+      - name: Find and extract project ZIP
+        shell: bash
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -type f -name "hesabdar-mahan-v6.9.0-custom-date-reports*.zip" | head -n 1)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "PROJECT ZIP NOT FOUND"
+            echo "Available ZIP files:"
+            find . -type f -name "*.zip"
+            exit 1
+          fi
+
+          echo "Found ZIP: $ZIP_FILE"
+
+          mkdir -p "$RUNNER_TEMP/mahan-project"
+          unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/mahan-project"
+
+          PROJECT_DIR=$(find "$RUNNER_TEMP/mahan-project" -type f -name "settings.gradle" -printf '%h\n' | head -n 1)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "PROJECT SETTINGS.GRADLE NOT FOUND"
+            find "$RUNNER_TEMP/mahan-project" -maxdepth 4 -type f
+            exit 1
+          fi
+
+          echo "Project directory: $PROJECT_DIR"
+
+          cp -a "$PROJECT_DIR"/. "$GITHUB_WORKSPACE"/
+
+          if [ ! -f app/build.gradle ]; then
+            echo "APP BUILD FILE NOT FOUND"
+            exit 1
+          fi
+
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: آماده‌سازی Gradle
+      - name: Install Android SDK
+        shell: bash
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "SDKMANAGER NOT FOUND"
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+
+          "$SDKMANAGER" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-      - name: خارج کردن پروژه از ZIP
+      - name: Build APK
         run: |
-          ZIP_FILE=$(find . -maxdepth 2 -type f -name "hesabdar-mahan-fresh-v1.zip" | head -n 1)
+          gradle --no-daemon assembleDebug
 
-          if [ -z "$ZIP_FILE" ]; then
-            echo "PROJECT ZIP NOT FOUND"
-            find . -maxdepth 3 -type f
+      - name: Verify APK
+        run: |
+          APK=$(find app/build/outputs/apk/debug -type f -name "*.apk" | head -n 1)
+
+          if [ -z "$APK" ]; then
+            echo "APK NOT CREATED"
             exit 1
           fi
 
-          echo "ZIP FOUND: $ZIP_FILE"
-          mkdir -p extracted
-          unzip -o "$ZIP_FILE" -d extracted
+          echo "APK CREATED SUCCESSFULLY"
+          ls -lh "$APK"
 
-      - name: پیدا کردن پروژه و ساخت APK
-        run: |
-          SETTINGS_FILE=$(find extracted -type f \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)
-
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "GRADLE PROJECT NOT FOUND INSIDE ZIP"
-            find extracted -maxdepth 5 -type f | head -100
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-          echo "PROJECT DIRECTORY: $PROJECT_DIR"
-
-          cd "$PROJECT_DIR"
-          gradle assembleDebug
-
-      - name: بارگذاری APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: hesabdar-mahan-apk
-          path: extracted/**/build/outputs/apk/debug/app-debug.apk
+          name: hesabdar-mahan-v6.9.0-fixed
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
