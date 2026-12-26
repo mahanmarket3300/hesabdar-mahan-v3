@@ -1,5 +1,5 @@
 
-name: Build Hesabdar Mahan V6
+name: Build Hesabdar Mahan APK
 
 on:
   workflow_dispatch:
@@ -15,79 +15,41 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Find project ZIP
+        run: |
+          ZIP=$(find . -maxdepth 3 -type f -name "hesabdar-mahan-v6-updated.zip" | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "PROJECT ZIP NOT FOUND"
+            find . -maxdepth 3 -type f
+            exit 1
+          fi
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+
+      - name: Extract project
+        run: |
+          mkdir -p project
+          unzip -q "$ZIP" -d project
+          echo "Extracted project:"
+          find project -maxdepth 3 -type f | head -80
+
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Configure Android SDK
-        run: |
-          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
-
-      - name: Install Android Packages
-        run: |
-          SDKMANAGER=$(find /usr/local/lib/android/sdk/cmdline-tools -type f -name sdkmanager | head -n 1)
-          if [ -z "$SDKMANAGER" ]; then
-            echo "SDKMANAGER NOT FOUND"
-            exit 1
-          fi
-          yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" --install "platform-tools"
-          "$SDKMANAGER" --install "platforms;android-35"
-          "$SDKMANAGER" --install "build-tools;35.0.0"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Extract V6 Project
-        run: |
-          ZIP=$(find . -maxdepth 3 -type f -name "hesabdar-mahan-v6-sync-foundation.zip" | head -n 1)
-          if [ -z "$ZIP" ]; then
-            echo "V6 ZIP NOT FOUND"
-            find . -maxdepth 3 -type f
-            exit 1
-          fi
-          mkdir project
-          unzip -q "$ZIP" -d project
-          echo "Using ZIP: $ZIP"
-
-      - name: Locate Android Project
-        run: |
-          SETTINGS=$(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
-          if [ -z "$SETTINGS" ]; then
-            echo "GRADLE SETTINGS NOT FOUND"
-            exit 1
-          fi
-          PROJECT_DIR=$(dirname "$SETTINGS")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-      - name: Fix Kotlin Duplicate Dependencies
-        run: |
-          GRADLE_FILE="$PROJECT_DIR/app/build.gradle"
-          if [ ! -f "$GRADLE_FILE" ]; then
-            echo "APP build.gradle NOT FOUND"
-            exit 1
-          fi
-          cat >> "$GRADLE_FILE" <<'EOF'
-
-          configurations.configureEach {
-              exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
-              exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
-          }
-          EOF
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Build APK
         run: |
-          cd "$PROJECT_DIR"
-          gradle --no-daemon assembleDebug
+          cd project
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Hesabdar-Mahan-V6-APK
+          name: Hesabdar-Mahan-APK
           path: project/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
