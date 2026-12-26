@@ -25,12 +25,9 @@ jobs:
 
           if [ -z "$ZIP_FILE" ]; then
             echo "PROJECT ZIP NOT FOUND"
-            echo "Available ZIP files:"
             find . -type f -name "*.zip"
             exit 1
           fi
-
-          echo "Found ZIP: $ZIP_FILE"
 
           mkdir -p "$RUNNER_TEMP/mahan-project"
           unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/mahan-project"
@@ -38,19 +35,23 @@ jobs:
           PROJECT_DIR=$(find "$RUNNER_TEMP/mahan-project" -type f -name "settings.gradle" -printf '%h\n' | head -n 1)
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "PROJECT SETTINGS.GRADLE NOT FOUND"
-            find "$RUNNER_TEMP/mahan-project" -maxdepth 4 -type f
+            echo "PROJECT SETTINGS NOT FOUND"
             exit 1
           fi
 
-          echo "Project directory: $PROJECT_DIR"
-
           cp -a "$PROJECT_DIR"/. "$GITHUB_WORKSPACE"/
 
+      - name: Fix debug signing
+        shell: bash
+        run: |
           if [ ! -f app/build.gradle ]; then
             echo "APP BUILD FILE NOT FOUND"
             exit 1
           fi
+
+          sed -i '/signingConfig signingConfigs.stable/d' app/build.gradle
+
+          echo "Debug will use Android's default debug signing."
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -62,11 +63,6 @@ jobs:
         shell: bash
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "SDKMANAGER NOT FOUND"
-            exit 1
-          fi
 
           yes | "$SDKMANAGER" --licenses >/dev/null || true
 
@@ -80,10 +76,10 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build APK
-        run: |
-          gradle --no-daemon assembleDebug
+        run: gradle --no-daemon assembleDebug
 
       - name: Verify APK
+        shell: bash
         run: |
           APK=$(find app/build/outputs/apk/debug -type f -name "*.apk" | head -n 1)
 
