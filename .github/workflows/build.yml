@@ -18,15 +18,23 @@ jobs:
       - name: Find and extract ZIP
         run: |
           ZIP=$(find . -maxdepth 3 -type f -name "hesabdar-mahan-v6-updated.zip" | head -n 1)
-          test -n "$ZIP"
-          mkdir project
+          if [ -z "$ZIP" ]; then
+            echo "PROJECT ZIP NOT FOUND"
+            exit 1
+          fi
+          mkdir -p project
           unzip -q "$ZIP" -d project
 
       - name: Locate Android project
         run: |
-          PROJECT_DIR=$(find project -type f -name settings.gradle -o -name settings.gradle.kts | head -n 1 | xargs dirname)
+          SETTINGS=$(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+          if [ -z "$SETTINGS" ]; then
+            echo "SETTINGS FILE NOT FOUND"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project: $PROJECT_DIR"
+          echo "Project directory: $PROJECT_DIR"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -38,6 +46,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-disabled: false
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -47,7 +56,9 @@ jobs:
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          gradle assembleDebug --stacktrace
+          gradle assembleDebug --stacktrace --max-workers=1 --no-daemon
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.internal.http.socketTimeout=120000 -Dorg.gradle.internal.http.connectionTimeout=120000"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
