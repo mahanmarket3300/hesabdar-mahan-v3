@@ -1,49 +1,67 @@
 
-plugins {
-    id 'com.android.application'
-}
+name: Build Hesabdar Mahan V3
 
-android {
-    namespace 'com.mahan.hesabdar'
-    compileSdk 35
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
 
-    defaultConfig {
-        applicationId 'com.mahan.hesabdar'
-        minSdk 23
-        targetSdk 35
-        versionCode 1
-        versionName '1.0'
-    }
+permissions:
+  contents: read
 
-    buildTypes {
-        release {
-            minifyEnabled false
-        }
-        debug {
-            debuggable true
-        }
-    }
+jobs:
+  build:
+    runs-on: ubuntu-latest
 
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-configurations.configureEach {
-    resolutionStrategy.eachDependency { details ->
-        if (details.requested.group == 'org.jetbrains.kotlin') {
-            details.useVersion '1.8.22'
-            details.because 'Align Kotlin dependencies to prevent duplicate classes'
-        }
-    }
-}
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
-dependencies {
-    implementation 'androidx.appcompat:appcompat:1.7.0'
-    implementation('com.journeyapps:zxing-android-embedded:4.3.0') {
-        exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
-        exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
-    }
-    implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
-}
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android SDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Extract Project ZIP
+        run: |
+          mkdir project
+          ZIP=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "Project ZIP not found"
+            exit 1
+          fi
+          unzip -q "$ZIP" -d project
+
+      - name: Verify Project
+        run: |
+          test -f project/settings.gradle
+          test -f project/app/build.gradle
+          test -f project/app/src/main/assets/index.html
+
+      - name: Build APK
+        run: |
+          cd project
+          gradle --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hesabdar-Mahan-V3
+          path: project/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
