@@ -20,14 +20,14 @@ jobs:
           echo "Searching for project ZIP..."
           find . -type f -iname "*.zip" -print
 
-          ZIP=$(find . -type f -iname "hesabdar-mahan-v6-updated.zip" | head -n 1)
+          ZIP=$(find . -type f -iname "hesabdar-mahan-v6-updated*.zip" | head -n 1)
 
           if [ -z "$ZIP" ]; then
             echo "PROJECT ZIP NOT FOUND"
             exit 1
           fi
 
-          echo "Found: $ZIP"
+          echo "Found ZIP: $ZIP"
           mkdir -p project
           unzip -q "$ZIP" -d project
 
