@@ -1,68 +1,25 @@
 
-name: Build Hesabdar Mahan V3
+plugins {
+    id 'com.android.application'
+}
 
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
+android {
+    namespace 'com.mahan.hesabdar'
+    compileSdk 35
 
-permissions:
-  contents: read
+    defaultConfig {
+        applicationId 'com.mahan.hesabdar'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+}
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
+dependencies {
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools'
-
-      - name: Install Android SDK
-        run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Extract Project ZIP
-        run: |
-          mkdir project
-          ZIP=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
-          if [ -z "$ZIP" ]; then
-            echo "Project ZIP not found"
-            exit 1
-          fi
-          unzip -q "$ZIP" -d project
-
-      - name: Verify Project
-        run: |
-          test -f project/settings.gradle
-          test -f project/app/build.gradle
-          test -f project/app/src/main/assets/index.html
-          test -f project/app/src/main/assets/logo.png
-
-      - name: Build APK
-        run: |
-          cd project
-          gradle --no-daemon assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Hesabdar-Mahan-V3
-          path: project/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
+}
