@@ -21,7 +21,7 @@ jobs:
       - name: Find and extract project ZIP
         shell: bash
         run: |
-          ZIP=$(find . -type f -name "hesabdar-mahan-v6.7.1-xiaomi-compatible.zip" | head -n 1)
+          ZIP=$(find . -type f -name "hesabdar-mahan-v6.9.0-custom-date-reports.zip" | head -n 1)
 
           if [ -z "$ZIP" ]; then
             echo "PROJECT ZIP NOT FOUND"
@@ -56,12 +56,10 @@ jobs:
         shell: bash
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
-
           if [ -z "$SDKMANAGER" ]; then
             echo "SDKMANAGER NOT FOUND"
             exit 1
           fi
-
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
@@ -77,18 +75,12 @@ jobs:
             echo "MAHAN_KEYSTORE_BASE64 SECRET MISSING"
             exit 1
           fi
-
           if [ -z "$MAHAN_KEYSTORE_PASSWORD" ] || [ -z "$MAHAN_KEY_ALIAS" ] || [ -z "$MAHAN_KEY_PASSWORD" ]; then
             echo "SIGNING SECRET MISSING"
             exit 1
           fi
-
           echo "$MAHAN_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mahan-release.jks"
-
-          keytool -list \
-            -keystore "$RUNNER_TEMP/mahan-release.jks" \
-            -storepass "$MAHAN_KEYSTORE_PASSWORD" >/dev/null
-
+          keytool -list -keystore "$RUNNER_TEMP/mahan-release.jks" -storepass "$MAHAN_KEYSTORE_PASSWORD" >/dev/null
           echo "MAHAN_KEYSTORE_PATH=$RUNNER_TEMP/mahan-release.jks" >> "$GITHUB_ENV"
           echo "MAHAN_KEYSTORE_PASSWORD=$MAHAN_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "MAHAN_KEY_ALIAS=$MAHAN_KEY_ALIAS" >> "$GITHUB_ENV"
@@ -105,6 +97,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: hesabdar-mahan-v6.7.1-apk
+          name: hesabdar-mahan-v6.9.0-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
