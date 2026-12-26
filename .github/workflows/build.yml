@@ -17,32 +17,38 @@ jobs:
 
       - name: Find project ZIP
         id: findzip
+        shell: bash
         run: |
           echo "Searching for project ZIP..."
           ZIP=$(find . -type f -iname "hesabdar-mahan-v6.5-modern-design*.zip" | head -n 1)
+
           if [ -z "$ZIP" ]; then
             echo "PROJECT ZIP NOT FOUND"
             find . -type f -name "*.zip"
             exit 1
           fi
+
           echo "Found: $ZIP"
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
 
       - name: Extract project
+        shell: bash
         run: |
           mkdir -p project
           unzip -q "${{ steps.findzip.outputs.zip }}" -d project
-          echo "Extracted project files:"
           find project -name settings.gradle -o -name settings.gradle.kts
 
       - name: Locate Android project
         id: locate
+        shell: bash
         run: |
           SETTINGS=$(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+
           if [ -z "$SETTINGS" ]; then
             echo "ANDROID PROJECT NOT FOUND"
             exit 1
           fi
+
           PROJECT_DIR=$(dirname "$SETTINGS")
           echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
           echo "Android project: $PROJECT_DIR"
@@ -58,15 +64,24 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Prepare signing key
-        run: |
-          echo "$MAHAN_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mahan-release.jks"
-          test -s "$RUNNER_TEMP/mahan-release.jks"
+        shell: bash
         env:
           MAHAN_KEYSTORE_BASE64: ${{ secrets.MAHAN_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$MAHAN_KEYSTORE_BASE64" ]; then
+            echo "ERROR: MAHAN_KEYSTORE_BASE64 secret is missing"
+            exit 1
+          fi
+
+          echo "$MAHAN_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mahan-release.jks"
+          test -s "$RUNNER_TEMP/mahan-release.jks"
 
       - name: Build APK
         working-directory: ${{ steps.locate.outputs.dir }}
@@ -76,6 +91,7 @@ jobs:
           MAHAN_KEY_ALIAS: ${{ secrets.MAHAN_KEY_ALIAS }}
           MAHAN_KEY_PASSWORD: ${{ secrets.MAHAN_KEY_PASSWORD }}
           GRADLE_OPTS: "-Dorg.gradle.internal.http.socketTimeout=120000 -Dorg.gradle.internal.http.connectionTimeout=120000"
+        shell: bash
         run: |
           chmod +x gradlew || true
           gradle assembleDebug --stacktrace --max-workers=1 --no-daemon
