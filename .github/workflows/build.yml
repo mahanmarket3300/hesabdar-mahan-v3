@@ -12,65 +12,77 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find and extract ZIP
+      - name: Find project ZIP
+        id: findzip
         run: |
           echo "Searching for project ZIP..."
-          find . -type f -iname "*.zip" -print
-
-          ZIP=$(find . -type f -iname "hesabdar-mahan-v6-updated*.zip" | head -n 1)
-
+          ZIP=$(find . -type f -iname "hesabdar-mahan-v6.5-modern-design*.zip" | head -n 1)
           if [ -z "$ZIP" ]; then
             echo "PROJECT ZIP NOT FOUND"
+            find . -type f -name "*.zip"
             exit 1
           fi
+          echo "Found: $ZIP"
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
 
-          echo "Found ZIP: $ZIP"
+      - name: Extract project
+        run: |
           mkdir -p project
-          unzip -q "$ZIP" -d project
+          unzip -q "${{ steps.findzip.outputs.zip }}" -d project
+          echo "Extracted project files:"
+          find project -name settings.gradle -o -name settings.gradle.kts
 
       - name: Locate Android project
+        id: locate
         run: |
           SETTINGS=$(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
-
           if [ -z "$SETTINGS" ]; then
-            echo "SETTINGS FILE NOT FOUND"
+            echo "ANDROID PROJECT NOT FOUND"
             exit 1
           fi
-
           PROJECT_DIR=$(dirname "$SETTINGS")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project directory: $PROJECT_DIR"
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Android project: $PROJECT_DIR"
 
-      - name: Set up Java
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-          cache-disabled: false
 
-      - name: Set up Android SDK
+      - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Prepare signing key
+        run: |
+          echo "$MAHAN_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mahan-release.jks"
+          test -s "$RUNNER_TEMP/mahan-release.jks"
+        env:
+          MAHAN_KEYSTORE_BASE64: ${{ secrets.MAHAN_KEYSTORE_BASE64 }}
 
       - name: Build APK
-        run: |
-          cd "$PROJECT_DIR"
-          gradle assembleDebug --stacktrace --max-workers=1 --no-daemon
+        working-directory: ${{ steps.locate.outputs.dir }}
         env:
+          MAHAN_KEYSTORE_PATH: ${{ runner.temp }}/mahan-release.jks
+          MAHAN_KEYSTORE_PASSWORD: ${{ secrets.MAHAN_KEYSTORE_PASSWORD }}
+          MAHAN_KEY_ALIAS: ${{ secrets.MAHAN_KEY_ALIAS }}
+          MAHAN_KEY_PASSWORD: ${{ secrets.MAHAN_KEY_PASSWORD }}
           GRADLE_OPTS: "-Dorg.gradle.internal.http.socketTimeout=120000 -Dorg.gradle.internal.http.connectionTimeout=120000"
+        run: |
+          chmod +x gradlew || true
+          gradle assembleDebug --stacktrace --max-workers=1 --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Hesabdar-Mahan-APK
+          name: Hesabdar-Mahan-v6.5-APK
           path: project/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
