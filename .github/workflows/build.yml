@@ -1,5 +1,5 @@
 
-name: Build Hesabdar Mahan V4
+name: Build Hesabdar Mahan V6
 
 on:
   workflow_dispatch:
@@ -43,11 +43,12 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extract V4 Project
+      - name: Extract V6 Project
         run: |
-          ZIP=$(find . -maxdepth 2 -type f -name "hesabdar-mahan-v4-professional.zip" | head -n 1)
+          ZIP=$(find . -maxdepth 3 -type f -name "hesabdar-mahan-v6-sync-foundation.zip" | head -n 1)
           if [ -z "$ZIP" ]; then
-            echo "V4 ZIP NOT FOUND"
+            echo "V6 ZIP NOT FOUND"
+            find . -maxdepth 3 -type f
             exit 1
           fi
           mkdir project
@@ -67,12 +68,10 @@ jobs:
       - name: Fix Kotlin Duplicate Dependencies
         run: |
           GRADLE_FILE="$PROJECT_DIR/app/build.gradle"
-
           if [ ! -f "$GRADLE_FILE" ]; then
             echo "APP build.gradle NOT FOUND"
             exit 1
           fi
-
           cat >> "$GRADLE_FILE" <<'EOF'
 
           configurations.configureEach {
@@ -89,6 +88,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Hesabdar-Mahan-V4-APK
+          name: Hesabdar-Mahan-V6-APK
           path: project/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
