@@ -15,21 +15,27 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Find project ZIP
+      - name: Find and extract ZIP
         run: |
           ZIP=$(find . -maxdepth 3 -type f -name "hesabdar-mahan-v6-updated.zip" | head -n 1)
           if [ -z "$ZIP" ]; then
-            echo "PROJECT ZIP NOT FOUND"
-            find . -maxdepth 3 -type f
+            echo "ZIP NOT FOUND"
             exit 1
           fi
-          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
-
-      - name: Extract project
-        run: |
-          mkdir -p project
+          mkdir project
           unzip -q "$ZIP" -d project
-          find project -name gradlew -type f
+
+      - name: Find Gradle project
+        run: |
+          echo "Searching for Gradle wrapper..."
+          find project -type f \( -name gradlew -o -name settings.gradle -o -name settings.gradle.kts \)
+          WRAPPER=$(find project -type f -name gradlew | head -n 1)
+          if [ -z "$WRAPPER" ]; then
+            echo "GRADLEW NOT FOUND - ZIP CONTENTS:"
+            find project -maxdepth 5 -type f | head -200
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$WRAPPER")" >> "$GITHUB_ENV"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -44,8 +50,8 @@ jobs:
 
       - name: Build APK
         run: |
-          cd project
-          chmod +x gradlew
+          chmod +x "$PROJECT_DIR/gradlew"
+          cd "$PROJECT_DIR"
           ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
