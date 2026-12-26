@@ -7,6 +7,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,11 +18,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find project ZIP
-        id: findzip
+      - name: Find and extract project ZIP
         shell: bash
         run: |
-          ZIP=$(find . -type f -iname "hesabdar-mahan-v6.5-modern-design*.zip" | head -n 1)
+          ZIP=$(find . -type f -name "hesabdar-mahan-v6.7.1-xiaomi-compatible.zip" | head -n 1)
 
           if [ -z "$ZIP" ]; then
             echo "PROJECT ZIP NOT FOUND"
@@ -27,41 +29,32 @@ jobs:
             exit 1
           fi
 
-          echo "Found: $ZIP"
-          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/mahan-project"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/mahan-project"
 
-      - name: Extract project
-        run: |
-          mkdir -p project
-          unzip -q "${{ steps.findzip.outputs.zip }}" -d project
+          PROJECT_DIR=$(find "$RUNNER_TEMP/mahan-project" -type f -name "settings.gradle" -printf '%h\n' | head -n 1)
 
-      - name: Locate Android project
-        id: locate
-        run: |
-          SETTINGS=$(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
-
-          if [ -z "$SETTINGS" ]; then
-            echo "ANDROID PROJECT NOT FOUND"
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "PROJECT FOLDER NOT FOUND"
             exit 1
           fi
 
-          echo "dir=$(dirname "$SETTINGS")" >> "$GITHUB_OUTPUT"
+          cp -a "$PROJECT_DIR"/. "$GITHUB_WORKSPACE"/
 
-      - name: Setup Java
+          if [ ! -f app/build.gradle ]; then
+            echo "APP BUILD FILE NOT FOUND"
+            exit 1
+          fi
+
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
       - name: Install Android SDK packages
         shell: bash
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
 
           if [ -z "$SDKMANAGER" ]; then
@@ -69,42 +62,49 @@ jobs:
             exit 1
           fi
 
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-      - name: Prepare signing key
-        shell: bash
+      - name: Prepare stable signing key
         env:
           MAHAN_KEYSTORE_BASE64: ${{ secrets.MAHAN_KEYSTORE_BASE64 }}
+          MAHAN_KEYSTORE_PASSWORD: ${{ secrets.MAHAN_KEYSTORE_PASSWORD }}
+          MAHAN_KEY_ALIAS: ${{ secrets.MAHAN_KEY_ALIAS }}
+          MAHAN_KEY_PASSWORD: ${{ secrets.MAHAN_KEY_PASSWORD }}
+        shell: bash
         run: |
           if [ -z "$MAHAN_KEYSTORE_BASE64" ]; then
             echo "MAHAN_KEYSTORE_BASE64 SECRET MISSING"
             exit 1
           fi
 
+          if [ -z "$MAHAN_KEYSTORE_PASSWORD" ] || [ -z "$MAHAN_KEY_ALIAS" ] || [ -z "$MAHAN_KEY_PASSWORD" ]; then
+            echo "SIGNING SECRET MISSING"
+            exit 1
+          fi
+
           echo "$MAHAN_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/mahan-release.jks"
-          test -s "$RUNNER_TEMP/mahan-release.jks"
+
+          keytool -list \
+            -keystore "$RUNNER_TEMP/mahan-release.jks" \
+            -storepass "$MAHAN_KEYSTORE_PASSWORD" >/dev/null
+
+          echo "MAHAN_KEYSTORE_PATH=$RUNNER_TEMP/mahan-release.jks" >> "$GITHUB_ENV"
+          echo "MAHAN_KEYSTORE_PASSWORD=$MAHAN_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "MAHAN_KEY_ALIAS=$MAHAN_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "MAHAN_KEY_PASSWORD=$MAHAN_KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Build APK
-        working-directory: ${{ steps.locate.outputs.dir }}
-        env:
-          MAHAN_KEYSTORE_PATH: ${{ runner.temp }}/mahan-release.jks
-          MAHAN_KEYSTORE_PASSWORD: ${{ secrets.MAHAN_KEYSTORE_PASSWORD }}
-          MAHAN_KEY_ALIAS: ${{ secrets.MAHAN_KEY_ALIAS }}
-          MAHAN_KEY_PASSWORD: ${{ secrets.MAHAN_KEY_PASSWORD }}
-          GRADLE_OPTS: "-Dorg.gradle.internal.http.socketTimeout=120000 -Dorg.gradle.internal.http.connectionTimeout=120000"
-        shell: bash
-        run: |
-          chmod +x gradlew || true
-          gradle assembleDebug --stacktrace --max-workers=1 --no-daemon
+        run: gradle --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Hesabdar-Mahan-v6.5-APK
-          path: project/**/build/outputs/apk/debug/*.apk
+          name: hesabdar-mahan-v6.7.1-apk
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
