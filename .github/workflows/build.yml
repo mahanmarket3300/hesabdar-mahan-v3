@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: دریافت فایل‌های پروژه
+      - name: دریافت فایل‌ها
         uses: actions/checkout@v4
 
       - name: نصب Java
@@ -26,41 +26,39 @@ jobs:
       - name: آماده‌سازی Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: خارج کردن پروژه از ZIP
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -type f -name "hesabdar-mahan-fresh-v1.zip" | head -n 1)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "PROJECT ZIP NOT FOUND"
+            find . -maxdepth 3 -type f
+            exit 1
+          fi
+
+          echo "ZIP FOUND: $ZIP_FILE"
+          mkdir -p extracted
+          unzip -o "$ZIP_FILE" -d extracted
+
       - name: پیدا کردن پروژه و ساخت APK
         run: |
-          echo "Searching for Gradle project..."
-
-          SETTINGS_FILE=$(find . -type f \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)
+          SETTINGS_FILE=$(find extracted -type f \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)
 
           if [ -z "$SETTINGS_FILE" ]; then
-            echo "ERROR: Gradle project not found"
-            echo "Project files:"
-            find . -maxdepth 4 -type f | head -100
+            echo "GRADLE PROJECT NOT FOUND INSIDE ZIP"
+            find extracted -maxdepth 5 -type f | head -100
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-
-          echo "Project directory: $PROJECT_DIR"
+          echo "PROJECT DIRECTORY: $PROJECT_DIR"
 
           cd "$PROJECT_DIR"
-
           gradle assembleDebug
 
-      - name: بررسی فایل APK
-        run: |
-          APK=$(find . -type f -name "app-debug.apk" | head -n 1)
-
-          if [ -z "$APK" ]; then
-            echo "ERROR: APK NOT FOUND"
-            exit 1
-          fi
-
-          echo "APK FOUND: $APK"
-
-      - name: دریافت خروجی APK
+      - name: بارگذاری APK
         uses: actions/upload-artifact@v4
         with:
           name: hesabdar-mahan-apk
-          path: '**/build/outputs/apk/debug/app-debug.apk'
+          path: extracted/**/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
