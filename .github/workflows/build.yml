@@ -40,7 +40,7 @@ jobs:
 
           if [ -z "$SETTINGS_FILE" ]; then
             echo "ANDROID PROJECT NOT FOUND"
-            find project -maxdepth 4 -type f | head -n 100
+            find project -maxdepth 5 -type f | head -n 150
             exit 1
           fi
 
@@ -54,54 +54,28 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configure existing Android SDK
+      - name: Setup Android SDK
         run: |
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-
-          if [ ! -d "$SDK_ROOT" ]; then
-            echo "ANDROID SDK NOT FOUND: $SDK_ROOT"
-            exit 1
-          fi
-
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-
-          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "SDKMANAGER NOT FOUND"
-            exit 1
-          fi
-
-          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
-          echo "SDK MANAGER FOUND"
-
-      - name: Accept Android licenses
-        run: |
-          yes | "$SDKMANAGER" --licenses || true
 
       - name: Install Android SDK
         run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
           "$SDKMANAGER" "platform-tools"
           "$SDKMANAGER" "platforms;android-35"
           "$SDKMANAGER" "build-tools;35.0.0"
 
-      - name: Check Gradle Wrapper
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          if [ ! -f gradlew ]; then
-            echo "GRADLE WRAPPER NOT FOUND"
-            find . -maxdepth 4 -name gradlew
-            exit 1
-          fi
-
-          chmod +x gradlew
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Build APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          ./gradlew assembleDebug --stacktrace --no-daemon --max-workers=1
+          gradle assembleDebug --stacktrace --no-daemon --max-workers=1
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
