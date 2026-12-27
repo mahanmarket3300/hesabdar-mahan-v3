@@ -26,8 +26,8 @@ jobs:
             exit 1
           fi
 
-          echo "PROJECT ZIP FOUND: $ZIP_FILE"
           echo "ZIP_FILE=$ZIP_FILE" >> "$GITHUB_ENV"
+          echo "FOUND: $ZIP_FILE"
 
       - name: Extract project
         run: |
@@ -48,35 +48,55 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "PROJECT DIR: $PROJECT_DIR"
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure existing Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "ANDROID SDK NOT FOUND: $SDK_ROOT"
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "SDKMANAGER NOT FOUND"
+            exit 1
+          fi
+
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
+          echo "SDK MANAGER FOUND"
 
       - name: Accept Android licenses
         run: |
-          yes | sdkmanager --licenses || true
+          yes | "$SDKMANAGER" --licenses || true
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK
         run: |
-          sdkmanager "platform-tools"
-          sdkmanager "platforms;android-35"
-          sdkmanager "build-tools;35.0.0"
+          "$SDKMANAGER" "platform-tools"
+          "$SDKMANAGER" "platforms;android-35"
+          "$SDKMANAGER" "build-tools;35.0.0"
 
       - name: Check Gradle Wrapper
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          if [ ! -f "./gradlew" ]; then
+          if [ ! -f gradlew ]; then
             echo "GRADLE WRAPPER NOT FOUND"
-            find . -maxdepth 4 -type f -name "gradlew"
+            find . -maxdepth 4 -name gradlew
             exit 1
           fi
 
-          chmod +x ./gradlew
+          chmod +x gradlew
 
       - name: Build APK
         working-directory: ${{ env.PROJECT_DIR }}
